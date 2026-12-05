@@ -426,11 +426,15 @@ $("go").onclick=async()=>{
  go.disabled=false;go.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M21.7 11.3l-9-9a1 1 0 0 0-1.4 0l-9 9a1 1 0 0 0 0 1.4l9 9a1 1 0 0 0 1.4 0l9-9a1 1 0 0 0 0-1.4ZM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5-3.5 3.5Z"/></svg>ルートを調べる';
 };
 
-async function overpass(q){const urls=["https://overpass-api.de/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"];
- for(const u of urls){try{const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q)});if(r.ok){const t=await r.text();if(t.trim().startsWith("{"))return JSON.parse(t)}}catch(e){}await new Promise(s=>setTimeout(s,1500))}throw new Error("overpass")}
+async function overpass(q){const c=new AbortController(),tm=setTimeout(()=>c.abort(),12000);
+ try{const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:"data="+encodeURIComponent(q),signal:c.signal});const t=await r.text();if(r.ok&&t.trim().startsWith("{"))return JSON.parse(t)}catch(e){}finally{clearTimeout(tm)}throw new Error("overpass")}
 async function findParks(p){if(keepParks){keepParks=false;return}$("parkSec").hidden=true;parkLayer.clearLayers();
  const q=`[out:json][timeout:15];(nwr["amenity"="parking"](around:2000,${p.lat},${p.lon});nwr["leisure"="slipway"](around:3000,${p.lat},${p.lon});nwr["man_made"="pier"](around:1500,${p.lat},${p.lon}););out center 60;`;
- try{const j=await overpass(q);
+ try{let j;try{j=await overpass(q)}catch(e){ // 混んでいるときは Nominatim で代わりに探す
+   const d=0.02,vb=`${(p.lon-d*1.2).toFixed(4)},${(p.lat+d).toFixed(4)},${(p.lon+d*1.2).toFixed(4)},${(p.lat-d).toFixed(4)}`,els=[];
+   for(const [q2,tg] of [["parking",{amenity:"parking"}],["slipway",{leisure:"slipway"}]]){const a=await nomi(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=30&bounded=1&accept-language=ja&viewbox=${vb}&q=${q2}`);
+    (Array.isArray(a)?a:[]).filter(x=>x.type===(tg.amenity||tg.leisure)).forEach(x=>els.push({lat:+x.lat,lon:+x.lon,tags:{...tg,name:x.name||undefined}}))}
+   j={elements:els}}
   const R=6371,dk=(a,b,c,d)=>{const x=(d-b)*Math.PI/180*Math.cos((a+c)/2*Math.PI/180),y=(c-a)*Math.PI/180;return R*Math.hypot(x,y)};
   const items=j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon,t=e.tags||{};
    const kind=t.leisure==="slipway"?"slip":t.man_made==="pier"?"pier":"park";
@@ -448,21 +452,44 @@ const POIQ={eneos:pl=>`nwr["amenity"="fuel"]["brand"~"ENEOS|エネオス",i](aro
  conv:pl=>`nwr["shop"="convenience"](around:400,${pl});`,
  ramen:pl=>`nwr["amenity"~"restaurant|fast_food"]["cuisine"~"ramen",i](around:1000,${pl});nwr["amenity"~"restaurant|fast_food"]["name"~"ラーメン|らーめん|拉麺|中華そば|麺屋|家系",i](around:1000,${pl});`};
 let poiItems=[],poiKind=null;
-async function findAlong(kind){const r=routes[sel];if(!r)return;poiKind=kind;
+// Nominatim は1秒に1回まで：順番待ちの列
+let nomQ=Promise.resolve();
+function nomi(url){const job=nomQ.then(async()=>{const c=new AbortController(),tm=setTimeout(()=>c.abort(),10000);try{return await fetch(url,{signal:c.signal}).then(r=>r.ok?r.json():[])}catch(e){return[]}finally{clearTimeout(tm)}});nomQ=job.then(()=>new Promise(r=>setTimeout(r,1100)));return job}
+const NQ={eneos:["ENEOS"],conv:["convenience store"],ramen:["ラーメン","らーめん"]};
+const NOK={eneos:x=>x.category==="amenity"&&x.type==="fuel"&&/ENEOS|エネオス|ＥＮＥＯＳ/i.test((x.name||"")+(x.extratags&&x.extratags.brand||"")+x.display_name),
+ conv:x=>x.type==="convenience",ramen:x=>/restaurant|fast_food|food_court/.test(x.type)};
+let poiRun=0;
+async function findAlong(kind){const r=routes[sel];if(!r)return;poiKind=kind;const run=++poiRun;
  document.querySelectorAll("[data-poi]").forEach(b=>b.classList.toggle("act",b.dataset.poi===kind));
- $("pois").innerHTML='<div class="note">探しています…</div>';poiLayer.clearLayers();
+ $("pois").innerHTML='<div class="note">探しています…</div>';poiLayer.clearLayers();poiItems=[];
  const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot((r.pts[i][1]-r.pts[i-1][1])*91,(r.pts[i][0]-r.pts[i-1][0])*111));
- const total=cum[cum.length-1],step=Math.max(1.2,total/110);const sm=[];let nx=0;r.pts.forEach((p,i)=>{if(cum[i]>=nx){sm.push(p);nx+=step}});sm.push(r.pts[r.pts.length-1]);
- const pl=sm.map(p=>p[0].toFixed(5)+","+p[1].toFixed(5)).join(",");
- try{const j=await overpass(`[out:json][timeout:25];(${POIQ[kind](pl)});out center tags;`);
-  const seen=new Set();poiItems=j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon,t=e.tags||{};if(la==null||seen.has(e.type+e.id))return null;seen.add(e.type+e.id);
-   const i=nearestIdx(r.pts,la,lo),off=Math.hypot((r.pts[i][1]-lo)*91,(r.pts[i][0]-la)*111);
-   return{name:[t.name||t.brand||({eneos:"ENEOS",ramen:"ラーメン店",conv:"コンビニ"})[kind],t.branch].filter(Boolean).join(" ")+(t.branch||kind!=="eneos"?"":(t["addr:city"]||t["addr:suburb"]?`（${t["addr:city"]||""}${t["addr:suburb"]||""}）`:"")),lat:la,lon:lo,along:cum[i],off,i,h24:t.opening_hours==="24/7",hrs:t.opening_hours||"",truck:t.hgv==="yes"}}).filter(Boolean).sort((a,b)=>a.along-b.along).slice(0,80);
-  if(!poiItems.length){$("pois").innerHTML=`<div class="note">このルートの近くには見つかりませんでした（地図データに登録がないお店は出ません）。</div>`;return}
-  const col={eneos:"#e0313f",ramen:"#f08a24",conv:"#11865a"}[kind],lab={eneos:"E",ramen:"麺",conv:"コ"}[kind];
-  poiItems.forEach((x,k)=>L.marker([x.lat,x.lon],{icon:L.divIcon({className:"",html:`<div style="width:26px;height:26px;border-radius:8px;background:${col};color:#fff;font:900 12px/26px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)">${lab}</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).on("click",()=>addVia({name:x.name,lat:x.lat,lon:x.lon})).bindTooltip(x.name).addTo(poiLayer));
-  $("pois").innerHTML=poiItems.map((x,k)=>`<button class="pk" data-p="${k}"><span class="pi" style="background:${col}">${lab}</span><span><b>${esc(x.name)}</b><small>出発から ${dist(x.along)} ・ ルートから ${dist(x.off)}${x.h24?" ・ 24時間":""}${x.hrs&&!x.h24?" ・ "+esc(x.hrs):""}</small></span><span class="dd">寄る</span></button>`).join("");declutterSoon();
- }catch(e){$("pois").innerHTML='<div class="note err">お店の情報を取れませんでした。少し待ってもう一度押してください。</div>'}}
+ const total=cum[cum.length-1],rad=kind==="conv"?0.4:1.0;
+ const col={eneos:"#e0313f",ramen:"#f08a24",conv:"#11865a"}[kind],lab={eneos:"E",ramen:"麺",conv:"コ"}[kind];
+ const all=[];
+ function addItems(list){if(run!==poiRun)return;
+  for(const x of list){const i=nearestIdx(r.pts,x.lat,x.lon),off=Math.hypot((r.pts[i][1]-x.lon)*91,(r.pts[i][0]-x.lat)*111);if(off>rad)continue;
+   if(all.some(y=>Math.hypot((y.lon-x.lon)*91,(y.lat-x.lat)*111)<0.04))continue;all.push({...x,along:cum[i],off,i})}
+  poiItems=all.slice().sort((a,b)=>a.along-b.along).slice(0,80);paint()}
+ function paint(done){if(run!==poiRun)return;poiLayer.clearLayers();
+  if(!poiItems.length){$("pois").innerHTML=done?`<div class="note">このルートの近くには見つかりませんでした（地図データに登録がないお店は出ません）。</div>`:'<div class="note">探しています…</div>';return}
+  poiItems.forEach(x=>L.marker([x.lat,x.lon],{icon:L.divIcon({className:"",html:`<div style="width:26px;height:26px;border-radius:8px;background:${col};color:#fff;font:900 12px/26px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)">${lab}</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).on("click",()=>addVia({name:x.name,lat:x.lat,lon:x.lon})).bindTooltip(x.name).addTo(poiLayer));
+  $("pois").innerHTML=(done?"":'<div class="note" style="margin-bottom:6px">さらに探しています…</div>')+poiItems.map((x,k)=>`<button class="pk" data-p="${k}"><span class="pi" style="background:${col}">${lab}</span><span><b>${esc(x.name)}</b><small>出発から ${dist(x.along)} ・ ルートから ${dist(x.off)}${x.h24?" ・ 24時間":""}${x.hrs&&!x.h24?" ・ "+esc(x.hrs):""}</small></span><span class="dd">寄る</span></button>`).join("");declutterSoon()}
+ const nm=(t,fb)=>[t.name||t.brand||fb,t.branch].filter(Boolean).join(" ");
+ const FB={eneos:"ENEOS",ramen:"ラーメン店",conv:"コンビニ"}[kind];
+ // ① OpenStreetMap の検索（Nominatim）：区間ごとに順番に探す。速くて安定
+ const nTask=(async()=>{const seg=Math.max(6,total/8);let st=0;
+  while(st<total&&run===poiRun){const idx=r.pts.map((p,i)=>i).filter(i=>cum[i]>=st&&cum[i]<=st+seg);if(!idx.length){st+=seg;continue}
+   let a=90,b=-90,c=180,d=-180;idx.forEach(i=>{const[la,lo]=r.pts[i];a=Math.min(a,la);b=Math.max(b,la);c=Math.min(c,lo);d=Math.max(d,lo)});const pd=rad/100;
+   const vb=`${(c-pd).toFixed(4)},${(b+pd).toFixed(4)},${(d+pd).toFixed(4)},${(a-pd).toFixed(4)}`;
+   for(const q of NQ[kind]){const j=await nomi(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=50&bounded=1&extratags=1&accept-language=ja&viewbox=${vb}&q=${encodeURIComponent(q)}`);
+    addItems((Array.isArray(j)?j:[]).filter(NOK[kind]).map(x=>{const t={...(x.extratags||{}),name:x.name};return{name:nm(t,FB),lat:+x.lat,lon:+x.lon,h24:t.opening_hours==="24/7",hrs:t.opening_hours||""}}))}
+   st+=seg}})();
+ // ② Overpass：つながれば取りこぼしが少ない。混んでいたら諦める
+ const oTask=(async()=>{const step=Math.max(1.2,total/110);const sm=[];let nx=0;r.pts.forEach((p,i)=>{if(cum[i]>=nx){sm.push(p);nx+=step}});sm.push(r.pts[r.pts.length-1]);
+  const pl=sm.map(p=>p[0].toFixed(5)+","+p[1].toFixed(5)).join(",");
+  try{const c=new AbortController(),tm=setTimeout(()=>c.abort(),15000);const res=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:"data="+encodeURIComponent(`[out:json][timeout:15];(${POIQ[kind](pl)});out center tags;`),signal:c.signal});clearTimeout(tm);
+   const j=await res.json();addItems(j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon,t=e.tags||{};return la==null?null:{name:nm(t,FB),lat:la,lon:lo,h24:t.opening_hours==="24/7",hrs:t.opening_hours||""}}).filter(Boolean))}catch(e){}})();
+ await Promise.all([nTask,oTask]);paint(true)}
 $("stopSec").onclick=e=>{const b=e.target.closest("[data-poi]");if(b)return findAlong(b.dataset.poi);const p=e.target.closest("[data-p]");if(p){const x=poiItems[+p.dataset.p];addVia({name:x.name,lat:x.lat,lon:x.lon})}};
 function useSpot(x){keepParks=true;setPt("to",{name:x.name,lat:x.la,lon:x.lo});$("go").click()}
 $("parks").onclick=e=>{const b=e.target.closest("button[data-s]");if(b)useSpot(window._spots[+b.dataset.s])};
