@@ -202,8 +202,8 @@ details.set[open] summary:after{transform:rotate(-90deg)}
 
     <div class="sec" id="stopSec" hidden>
       <h2>途中で寄る</h2>
-      <div class="stopbar"><button class="chip" data-poi="eneos"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h9a1 1 0 0 1 1 1v8h1a2 2 0 0 1 2 2v3a1 1 0 0 0 2 0V9l-2-2 1.4-1.4L21 8.2V17a3 3 0 0 1-6 0v-3h-1v7H3V4a1 1 0 0 1 1-1Zm1 2v5h7V5Z"/></svg>ENEOS（契約）</button><button class="chip" data-poi="ramen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 11h18a9 9 0 0 1-6 8.5V21H9v-1.5A9 9 0 0 1 3 11Zm4-8 1.5.4L7.3 9H5.8zm4 0h1.5v6H11zm5 0 1.5.4L16.3 9h-1.5z"/></svg>ラーメン屋</button></div>
-      <div class="note" id="poiNote" style="margin:0 2px 8px">ルートから1km以内のお店を、通る順に出します。押すとそこに寄るルートにします。</div>
+      <div class="stopbar"><button class="chip" data-poi="eneos"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h9a1 1 0 0 1 1 1v8h1a2 2 0 0 1 2 2v3a1 1 0 0 0 2 0V9l-2-2 1.4-1.4L21 8.2V17a3 3 0 0 1-6 0v-3h-1v7H3V4a1 1 0 0 1 1-1Zm1 2v5h7V5Z"/></svg>ENEOS（契約）</button><button class="chip" data-poi="ramen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 11h18a9 9 0 0 1-6 8.5V21H9v-1.5A9 9 0 0 1 3 11Zm4-8 1.5.4L7.3 9H5.8zm4 0h1.5v6H11zm5 0 1.5.4L16.3 9h-1.5z"/></svg>ラーメン屋</button><button class="chip" data-poi="conv"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h18l-1.5 5H4.5zM4 10h16v10H4zm3 3v4h4v-4z"/></svg>コンビニ</button></div>
+      <div class="note" id="poiNote" style="margin:0 2px 8px">ルートの近く（ENEOS・ラーメンは1km、コンビニは400m以内）のお店を、通る順に出します。押すとそこに寄るルートにします。</div>
       <div class="pois" id="pois"></div>
     </div>
 
@@ -444,6 +444,7 @@ async function findParks(p){if(keepParks){keepParks=false;return}$("parkSec").hi
  }catch(e){}}
 const poiLayer=L.layerGroup().addTo(map);
 const POIQ={eneos:pl=>`nwr["amenity"="fuel"]["brand"~"ENEOS|エネオス",i](around:1000,${pl});nwr["amenity"="fuel"]["name"~"ENEOS|エネオス",i](around:1000,${pl});`,
+ conv:pl=>`nwr["shop"="convenience"](around:400,${pl});`,
  ramen:pl=>`nwr["amenity"~"restaurant|fast_food"]["cuisine"~"ramen",i](around:1000,${pl});nwr["amenity"~"restaurant|fast_food"]["name"~"ラーメン|らーめん|拉麺|中華そば|麺屋|家系",i](around:1000,${pl});`};
 let poiItems=[],poiKind=null;
 async function findAlong(kind){const r=routes[sel];if(!r)return;poiKind=kind;
@@ -455,9 +456,9 @@ async function findAlong(kind){const r=routes[sel];if(!r)return;poiKind=kind;
  try{const j=await overpass(`[out:json][timeout:25];(${POIQ[kind](pl)});out center tags;`);
   const seen=new Set();poiItems=j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon,t=e.tags||{};if(la==null||seen.has(e.type+e.id))return null;seen.add(e.type+e.id);
    const i=nearestIdx(r.pts,la,lo),off=Math.hypot((r.pts[i][1]-lo)*91,(r.pts[i][0]-la)*111);
-   return{name:[t.name||(kind==="eneos"?"ENEOS":"ラーメン店"),t.branch].filter(Boolean).join(" ")+(t.branch||kind!=="eneos"?"":(t["addr:city"]||t["addr:suburb"]?`（${t["addr:city"]||""}${t["addr:suburb"]||""}）`:"")),lat:la,lon:lo,along:cum[i],off,i,h24:t.opening_hours==="24/7",hrs:t.opening_hours||"",truck:t.hgv==="yes"}}).filter(Boolean).sort((a,b)=>a.along-b.along);
-  if(!poiItems.length){$("pois").innerHTML=`<div class="note">このルートの1km以内には見つかりませんでした（地図データに登録がないお店は出ません）。</div>`;return}
-  const col=kind==="eneos"?"#e0313f":"#f08a24",lab=kind==="eneos"?"E":"麺";
+   return{name:[t.name||t.brand||({eneos:"ENEOS",ramen:"ラーメン店",conv:"コンビニ"})[kind],t.branch].filter(Boolean).join(" ")+(t.branch||kind!=="eneos"?"":(t["addr:city"]||t["addr:suburb"]?`（${t["addr:city"]||""}${t["addr:suburb"]||""}）`:"")),lat:la,lon:lo,along:cum[i],off,i,h24:t.opening_hours==="24/7",hrs:t.opening_hours||"",truck:t.hgv==="yes"}}).filter(Boolean).sort((a,b)=>a.along-b.along).slice(0,80);
+  if(!poiItems.length){$("pois").innerHTML=`<div class="note">このルートの近くには見つかりませんでした（地図データに登録がないお店は出ません）。</div>`;return}
+  const col={eneos:"#e0313f",ramen:"#f08a24",conv:"#11865a"}[kind],lab={eneos:"E",ramen:"麺",conv:"コ"}[kind];
   poiItems.forEach((x,k)=>L.marker([x.lat,x.lon],{icon:L.divIcon({className:"",html:`<div style="width:26px;height:26px;border-radius:8px;background:${col};color:#fff;font:900 12px/26px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)">${lab}</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).on("click",()=>addVia({name:x.name,lat:x.lat,lon:x.lon})).bindTooltip(x.name).addTo(poiLayer));
   $("pois").innerHTML=poiItems.map((x,k)=>`<button class="pk" data-p="${k}"><span class="pi" style="background:${col}">${lab}</span><span><b>${esc(x.name)}</b><small>出発から ${dist(x.along)} ・ ルートから ${dist(x.off)}${x.h24?" ・ 24時間":""}${x.hrs&&!x.h24?" ・ "+esc(x.hrs):""}</small></span><span class="dd">寄る</span></button>`).join("");
  }catch(e){$("pois").innerHTML='<div class="note err">お店の情報を取れませんでした。少し待ってもう一度押してください。</div>'}}
