@@ -584,6 +584,9 @@ $("gkeySave").onclick=()=>{const v=$("gkey").value.trim();if(v.startsWith("●")
 function decode5(s){let i=0,la=0,lo=0;const o=[];while(i<s.length){for(let k=0;k<2;k++){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const d=(r&1)?~(r>>1):(r>>1);if(k)lo+=d;else la+=d}o.push([la/1e5,lo/1e5])}return o}
 const ll=p=>({location:{latLng:{latitude:+p[0].toFixed(6),longitude:+p[1].toFixed(6)}}});
 async function fetchTraffic(r){if(!gkey||r.tTried)return;r.tTried=true;
+ // お金がかからないよう、このスマホからの問い合わせは1日40回まで
+ const today=new Date().toDateString(),cnt=store.get("gcount",{d:"",n:0});if(cnt.d!==today){cnt.d=today;cnt.n=0}
+ if(cnt.n>=40){gNote("今日の渋滞確認の回数（40回）を使い切りました。明日また使えます。",true);return}cnt.n++;store.set("gcount",cnt);
  const n=r.pts.length,vi=vias.map(v=>({i:nearestIdx(r.pts,v.lat,v.lon),p:[v.lat,v.lon],stop:true}));
  const K=Math.max(0,10-vi.length),fill=[];for(let k=1;k<=K;k++){const i=Math.floor((n-1)*k/(K+1));if(vi.every(v=>Math.abs(v.i-i)>n*0.03))fill.push({i,p:r.pts[i],stop:false})}
  const mids=[...vi,...fill].sort((a,b)=>a.i-b.i).map(o=>({...ll(o.p),via:!o.stop}));
