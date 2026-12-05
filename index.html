@@ -37,7 +37,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans JP"
 .logo{width:38px;height:38px;border-radius:10px;background:#fff;display:grid;place-items:center;flex:none}
 .brand h1{font-size:19px;font-weight:900;margin:0;letter-spacing:.02em;line-height:1.1}
 .brand small{display:block;font-size:12px;opacity:.85;font-weight:500;margin-top:2px}
-.vchip{margin-left:auto;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;min-height:34px}
+.vchip{margin-left:auto;max-width:46%;overflow:hidden;text-overflow:ellipsis;flex:none;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;min-height:34px}
 .scroll{overflow-y:auto;flex:1;padding:16px 16px 20px;overscroll-behavior:contain}
 .od{position:relative;background:var(--sub);border-radius:14px;padding:6px 52px 6px 40px}
 .od:before{content:"";position:absolute;left:19px;top:30px;bottom:30px;border-left:2px dotted var(--mut)}
@@ -145,6 +145,7 @@ details.set[open] summary:after{transform:rotate(-90deg)}
 .pickbar.on{display:flex}
 .pickbar button{border:0;background:#111;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
 .lf-pin{width:26px;height:26px;border-radius:50%;border:4px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.lbl-mk{pointer-events:none}.lbl-mk .lf-warn{position:absolute;left:0;top:0;visibility:hidden}
 .lf-warn{background:var(--yel);color:#111;font:700 11px/1 "Noto Sans JP",sans-serif;padding:5px 7px;border-radius:6px;border:2px solid #111;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .grip{display:none}
 @media(max-width:760px){
@@ -440,7 +441,7 @@ async function findParks(p){if(keepParks){keepParks=false;return}$("parkSec").hi
   items.forEach(x=>L.marker([x.la,x.lo],{icon:L.divIcon({className:"",html:`<div style="width:24px;height:24px;border-radius:6px;background:${C[x.kind][1]};color:#fff;font:900 12px/24px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)">${C[x.kind][0]}</div>`,iconSize:[24,24],iconAnchor:[12,12]})}).on("click",()=>useSpot(x)).addTo(parkLayer));
   window._spots=items;
   $("parks").innerHTML=items.map((x,i)=>`<button class="pk" data-s="${i}"><span class="pi" style="background:${C[x.kind][1]}">${C[x.kind][0]}</span><span><b>${esc(x.name)}</b><small>${x.fee?"有料":""}</small></span><span class="dd">目的地から ${dist(x.d)}</span></button>`).join("");
-  $("parkSec").hidden=false;
+  $("parkSec").hidden=false;declutterSoon();
  }catch(e){}}
 const poiLayer=L.layerGroup().addTo(map);
 const POIQ={eneos:pl=>`nwr["amenity"="fuel"]["brand"~"ENEOS|エネオス",i](around:1000,${pl});nwr["amenity"="fuel"]["name"~"ENEOS|エネオス",i](around:1000,${pl});`,
@@ -460,7 +461,7 @@ async function findAlong(kind){const r=routes[sel];if(!r)return;poiKind=kind;
   if(!poiItems.length){$("pois").innerHTML=`<div class="note">このルートの近くには見つかりませんでした（地図データに登録がないお店は出ません）。</div>`;return}
   const col={eneos:"#e0313f",ramen:"#f08a24",conv:"#11865a"}[kind],lab={eneos:"E",ramen:"麺",conv:"コ"}[kind];
   poiItems.forEach((x,k)=>L.marker([x.lat,x.lon],{icon:L.divIcon({className:"",html:`<div style="width:26px;height:26px;border-radius:8px;background:${col};color:#fff;font:900 12px/26px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)">${lab}</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).on("click",()=>addVia({name:x.name,lat:x.lat,lon:x.lon})).bindTooltip(x.name).addTo(poiLayer));
-  $("pois").innerHTML=poiItems.map((x,k)=>`<button class="pk" data-p="${k}"><span class="pi" style="background:${col}">${lab}</span><span><b>${esc(x.name)}</b><small>出発から ${dist(x.along)} ・ ルートから ${dist(x.off)}${x.h24?" ・ 24時間":""}${x.hrs&&!x.h24?" ・ "+esc(x.hrs):""}</small></span><span class="dd">寄る</span></button>`).join("");
+  $("pois").innerHTML=poiItems.map((x,k)=>`<button class="pk" data-p="${k}"><span class="pi" style="background:${col}">${lab}</span><span><b>${esc(x.name)}</b><small>出発から ${dist(x.along)} ・ ルートから ${dist(x.off)}${x.h24?" ・ 24時間":""}${x.hrs&&!x.h24?" ・ "+esc(x.hrs):""}</small></span><span class="dd">寄る</span></button>`).join("");declutterSoon();
  }catch(e){$("pois").innerHTML='<div class="note err">お店の情報を取れませんでした。少し待ってもう一度押してください。</div>'}}
 $("stopSec").onclick=e=>{const b=e.target.closest("[data-poi]");if(b)return findAlong(b.dataset.poi);const p=e.target.closest("[data-p]");if(p){const x=poiItems[+p.dataset.p];addVia({name:x.name,lat:x.lat,lon:x.lon})}};
 function useSpot(x){keepParks=true;setPt("to",{name:x.name,lat:x.la,lon:x.lo});$("go").click()}
@@ -490,8 +491,20 @@ function render(){
  document.querySelectorAll(".rc").forEach(el=>{el.onclick=()=>{sel=+el.dataset.r;render()};el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click()}}});
  draw();
 }
+// 地図の文字ラベル：重ならないように位置をずらし、置けないものは隠す
+let labels=[];
+function addLabel(p,html,pri,style){const m=L.marker(p,{icon:L.divIcon({className:"lbl-mk",html:`<div class="lf-warn" style="${style||""}">${html}</div>`,iconSize:[0,0],iconAnchor:[0,0]}),zIndexOffset:400+pri,interactive:false}).addTo(layer);labels.push({m,pri});return m}
+function declutter(){const box=document.getElementById("map").getBoundingClientRect();
+ const placed=[...document.querySelectorAll(".leaflet-marker-icon:not(.lbl-mk),#panel,.leaflet-control-zoom")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>({l:r.left-2,t:r.top-2,r:r.right+2,b:r.bottom+2}));
+ const hit=a=>placed.some(b=>a.l<b.r&&a.r>b.l&&a.t<b.b&&a.b>b.t);
+ [...labels].sort((a,b)=>b.pri-a.pri).forEach(({m})=>{const el=m.getElement()&&m.getElement().firstChild;if(!el)return;el.style.visibility="hidden";el.style.transform="none";
+  const r0=el.getBoundingClientRect(),w=r0.width,hh=r0.height,x=r0.left,y=r0.top;
+  const offs=[[10,-hh/2],[-w-10,-hh/2],[-w/2,-hh-12],[-w/2,12],[10,-hh-10],[-w-10,-hh-10],[10,10],[-w-10,10],[-w/2,-hh-34],[-w/2,34]];
+  for(const [dx,dy] of offs){const a={l:x+dx,t:y+dy,r:x+dx+w,b:y+dy+hh};if(a.l<box.left||a.r>box.right||a.t<box.top||a.b>box.bottom)continue;if(!hit(a)){el.style.transform=`translate(${dx}px,${dy}px)`;el.style.visibility="visible";placed.push({l:a.l-3,t:a.t-3,r:a.r+3,b:a.b+3});return}}})}
+let dcT;function declutterSoon(){clearTimeout(dcT);dcT=setTimeout(declutter,60)}
+map.on("zoomend moveend",declutterSoon);
 function draw(){
- layer.clearLayers();
+ layer.clearLayers();labels=[];
  routes.forEach((r,i)=>{if(i!==sel){L.polyline(r.pts,{color:"#fff",weight:9,opacity:.9}).addTo(layer);L.polyline(r.pts,{color:"#8a97a8",weight:5}).on("click",()=>{sel=i;render()}).addTo(layer)}});
  const r=routes[sel];
  L.polyline(r.pts,{color:"#0a2a66",weight:12,opacity:.9}).addTo(layer);
@@ -501,7 +514,8 @@ function draw(){
  const warn=[];let cur=null;
  r.edges.forEach(e=>{if(NARROW.has(e.road_class)){if(!cur)cur={len:0,s:e.begin_shape_index,e:e.end_shape_index};cur.len+=e.length;cur.e=e.end_shape_index}else if(cur){warn.push(cur);cur=null}});if(cur)warn.push(cur);
  r.warn=warn.filter(w=>w.len>=0.15);
- r.warn.forEach(w=>{const p=r.pts[w.s];if(p)L.marker(p,{icon:L.divIcon({className:"",html:`<div class="lf-warn">細い道 ${dist(w.len)}</div>`,iconAnchor:[-4,12]})}).addTo(layer)});
+ {let lb=-1;r.edges.forEach((e,i)=>{if(BIG.has(e.road_class)||e.road_class==="tertiary")lb=i});const tailStart=lb>=0?r.edges[lb].end_shape_index:1e9;
+  r.warn.forEach(w=>{if(w.s>=tailStart-1)return;const p=r.pts[w.s];if(p)addLabel(p,`細い道 ${dist(w.len)}`,Math.min(50,Math.round(w.len*10)))})}
  fit(L.latLngBounds(r.pts));
  // 曲がる順番
  const man=r.trip._man;
@@ -518,9 +532,9 @@ function draw(){
  if(gp>0.05){L.polyline([end,[pts.to.lat,pts.to.lon]],{color:"#e0313f",weight:4,dashArray:"6 8"}).addTo(layer);
   $("lastInfo").insertAdjacentHTML("beforeend",`<div class="last" style="background:#fde3e5;color:#8a0d18">車で行ける一番近い地点から目的地まで、まだ <b>約${dist(gp)}</b> あります（地図の赤い点線）。この先は徒歩か、下の「車を止められる場所」を確認してください。</div>`)}
  if(lastBig>=0&&tail>=0.1){const e=r.edges[lastBig],p=r.pts[e.end_shape_index];
-  if(p)L.marker(p,{icon:L.divIcon({className:"",html:`<div class="lf-warn" style="background:#111;color:#ffc72c;border-color:#ffc72c">ここから細い道 ${dist(tail)}</div>`,iconAnchor:[-4,12]}),zIndexOffset:500}).addTo(layer);
+  if(p)addLabel(p,`ここから細い道 ${dist(tail)}`,100,"background:#111;color:#ffc72c;border-color:#ffc72c");
   $("lastInfo").insertAdjacentHTML("afterbegin",`<div class="last">目的地の手前 <b>${dist(tail)}</b> は細い道です。黒い旗の地点で大きい道を降ります。入れない場合は下の「車を止められる場所」も見てください。</div>`)}
- $("gnote").hidden=vtype!=="truck";
+ $("gnote").hidden=vtype!=="truck";declutterSoon();setTimeout(declutter,700);
  // 渋滞・通行止め
  {const bd=L.latLngBounds(r.pts),c=bd.getCenter(),z=Math.min(15,Math.max(8,map.getBoundsZoom(bd)-1));
   const s=r.trip.summary,tokyo=r.pts.some(p=>p[0]>35.45&&p[0]<35.85&&p[1]>139.55&&p[1]<139.95);
