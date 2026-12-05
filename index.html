@@ -132,6 +132,7 @@ div.pk{cursor:default}
 .hwtag{font-style:normal;font-size:10px;font-weight:700;background:#0a3d91;color:#fff;border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:2px}
 a.tel{display:inline-flex;align-items:center;min-height:32px;margin-top:4px;padding:0 10px;border-radius:8px;background:var(--sub);color:var(--blue2);font-size:13px;font-weight:700;text-decoration:none}
 .go2{flex:none;align-self:center;min-height:40px;padding:0 14px;border-radius:10px;border:0;background:var(--blue2);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.tfx{font-size:12px;color:var(--mut);margin-top:4px}.tfx b{color:#b3121f}.tfx.bad{color:#7b1fa2;font-weight:700}
 .last{background:#fff2cc;color:#5c3d00;border-radius:12px;padding:10px 12px;font-size:13px;margin-top:10px;font-weight:500}
 .steps li.nar .ic{background:#fff2cc;color:#7a5200}
 details.set{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:0 14px}
@@ -240,6 +241,8 @@ details.set[open] summary:after{transform:rotate(-90deg)}
       <div class="place"><div><b>職場</b><span id="workName"></span></div><button class="chip" data-save="work">出発地を職場に登録</button></div>
       <div class="place"><div><b>自宅</b><span id="homeName"></span></div><button class="chip" data-save="home">出発地を自宅に登録</button></div>
       <div class="note" style="margin-bottom:14px">職場が変わったら、新しい職場を出発地に入れて「出発地を職場に登録」を押すだけで切り替わります。</div>
+      <div class="f"><label for="gkey">渋滞・事故を反映する（GoogleのAPIキー）</label><div style="display:flex;gap:6px"><input id="gkey" type="password" autocomplete="off" placeholder="AIza…" style="flex:1"><button class="chip" id="gkeySave" style="flex:none">保存</button></div>
+       <div class="note" id="gkeyNote" style="margin-top:4px">キーを入れると、選んだルートの渋滞込みの到着時刻と、渋滞している区間を地図に出します。キーはこのスマホの中だけに保存されます。</div></div>
     </details>
 
     <p class="foot">地図：国土地理院 ／ 道路データ：© OpenStreetMap contributors ／ ルート計算：Valhalla（FOSSGIS）<br>道路データは現地と違うことがあります。実際の標識・規制に従ってください。</p>
@@ -550,10 +553,11 @@ function render(){
    r.narrow>=0.3&&`<span class="tag ${r.narrow>1?"r":"w"}">細い道 ${dist(r.narrow)}</span>`,r.rough&&'<span class="tag r">未舗装の道を含む</span>',s.has_toll&&'<span class="tag">有料道路あり</span>',s.has_highway&&!s.has_toll&&'<span class="tag">高速あり</span>'].filter(Boolean).join("");
   return `<div class="rc ${i===sel?"sel":""}" data-r="${i}" tabindex="0" role="button" aria-pressed="${i===sel}">
    <div class="tags">${tags}</div>
-   <div class="top"><span class="tm">${tm(s.time)}</span><span class="km">${s.length.toFixed(1)} km</span><span class="arr">${hhmm(new Date(Date.now()+s.time*1000))} 着</span></div>
+   <div class="top"><span class="tm">${tm(r.traffic?r.traffic.dur:s.time)}</span><span class="km">${s.length.toFixed(1)} km</span><span class="arr">${hhmm(new Date(Date.now()+(r.traffic?r.traffic.dur:s.time)*1000))} 着</span></div>
+   ${r.traffic?`<div class="tfx ${r.traffic.dur-r.traffic.stat>=300?"bad":""}">渋滞・事故を反映済み${r.traffic.dur-r.traffic.stat>=60?`（いつもより <b>+${Math.round((r.traffic.dur-r.traffic.stat)/60)}分</b>）`:"（ほぼ順調）"}${r.traffic.km>s.length*1.15?" ※Googleは一部違う道で計算":""}</div>`:(gkey?(i===sel?'<div class="tfx">渋滞を確認中…</div>':'<div class="tfx">渋滞未確認（選ぶと確認します）</div>'):'<div class="tfx">渋滞・事故は反映していません（空いている時の目安）</div>')}
    <div class="bar">${bar}</div>
    <div class="meta"><span>${r.pending?"道路の種類を分析中…":`大きい道 ${Math.round(r.big*100)}%`}${r.lefts.length?` ・ 狭い所への左折 ${r.lefts.length}回`:""}</span><span>${esc(r.label)}</span></div></div>`}).join("")+tipHTML();
- $("legend").innerHTML=["motorway","trunk","secondary","tertiary","residential"].map(k=>`<span style="--c:${COL[k]}">${CLS[k]}</span>`).join("");
+ $("legend").innerHTML=["motorway","trunk","secondary","tertiary","residential"].map(k=>`<span style="--c:${COL[k]}">${CLS[k]}</span>`).join("")+(gkey?'<span style="--c:#ff8c00">混雑</span><span style="--c:#7b1fa2">渋滞</span>':"");
  document.querySelectorAll(".rc").forEach(el=>{el.onclick=()=>{sel=+el.dataset.r;userPick=true;render()};el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click()}}});
  draw();
 }
@@ -569,6 +573,31 @@ function declutter(){const box=document.getElementById("map").getBoundingClientR
   for(const [dx,dy] of offs){const a={l:x+dx,t:y+dy,r:x+dx+w,b:y+dy+hh};if(a.l<box.left||a.r>box.right||a.t<box.top||a.b>box.bottom)continue;if(!hit(a)){el.style.transform=`translate(${dx}px,${dy}px)`;el.style.visibility="visible";placed.push({l:a.l-3,t:a.t-3,r:a.r+3,b:a.b+3});return}}})}
 let dcT;function declutterSoon(){clearTimeout(dcT);dcT=setTimeout(declutter,60)}
 map.on("zoomend moveend",declutterSoon);
+// ===== 渋滞・事故の反映（Google Routes API）=====
+// こちらで選んだ「大きい道のルート」を通過点で固定したまま、Googleの今の渋滞で所要時間を計算する
+const tLayer=L.layerGroup().addTo(map);
+let gkey=store.get("gkey","");
+function gNote(t,err){$("gkeyNote").textContent=t;$("gkeyNote").className="note"+(err?" err":"")}
+$("gkey").value=gkey?"●●●●●●●●":"";
+$("gkeySave").onclick=()=>{const v=$("gkey").value.trim();if(v.startsWith("●"))return;gkey=v;store.set("gkey",v);$("gkey").value=v?"●●●●●●●●":"";
+ routes.forEach(r=>{r.traffic=null;r.tTried=false});toast(v?"APIキーを保存しました。渋滞を反映します":"APIキーを消しました");if(routes.length)render()};
+function decode5(s){let i=0,la=0,lo=0;const o=[];while(i<s.length){for(let k=0;k<2;k++){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const d=(r&1)?~(r>>1):(r>>1);if(k)lo+=d;else la+=d}o.push([la/1e5,lo/1e5])}return o}
+const ll=p=>({location:{latLng:{latitude:+p[0].toFixed(6),longitude:+p[1].toFixed(6)}}});
+async function fetchTraffic(r){if(!gkey||r.tTried)return;r.tTried=true;
+ const n=r.pts.length,vi=vias.map(v=>({i:nearestIdx(r.pts,v.lat,v.lon),p:[v.lat,v.lon],stop:true}));
+ const K=Math.max(0,10-vi.length),fill=[];for(let k=1;k<=K;k++){const i=Math.floor((n-1)*k/(K+1));if(vi.every(v=>Math.abs(v.i-i)>n*0.03))fill.push({i,p:r.pts[i],stop:false})}
+ const mids=[...vi,...fill].sort((a,b)=>a.i-b.i).map(o=>({...ll(o.p),via:!o.stop}));
+ try{const res=await fetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":gkey,
+   "X-Goog-FieldMask":"routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.travelAdvisory.speedReadingIntervals"},
+   body:JSON.stringify({origin:ll(r.pts[0]),destination:ll(r.pts[n-1]),intermediates:mids,travelMode:"DRIVE",routingPreference:"TRAFFIC_AWARE",extraComputations:["TRAFFIC_ON_POLYLINE"],routeModifiers:{avoidTolls:toll==="0"},languageCode:"ja-JP",regionCode:"JP"})});
+  const j=await res.json();if(j.error)throw new Error(j.error.message||j.error.status);const g=j.routes&&j.routes[0];if(!g)throw new Error("ルートなし");
+  r.traffic={dur:parseInt(g.duration),stat:parseInt(g.staticDuration||g.duration),km:(g.distanceMeters||0)/1000,poly:decode5(g.polyline.encodedPolyline),iv:(g.travelAdvisory&&g.travelAdvisory.speedReadingIntervals)||[],at:new Date()};
+  gNote("渋滞を反映中（最終取得 "+hhmm(r.traffic.at)+"）");
+ }catch(e){r.traffic=null;gNote("渋滞の取得に失敗しました："+e.message+"。キーと設定を確認してください。",true)}
+ if(routes[sel]===r)render()}
+function drawTraffic(r){tLayer.clearLayers();if(!r.traffic)return;const P=r.traffic.poly;
+ r.traffic.iv.forEach(v=>{if(v.speed==="NORMAL"||!v.speed)return;const seg=P.slice(v.startPolylinePointIndex||0,(v.endPolylinePointIndex||0)+1);if(seg.length<2)return;
+  L.polyline(seg,{color:"#fff",weight:9,opacity:.9}).addTo(tLayer);L.polyline(seg,{color:v.speed==="TRAFFIC_JAM"?"#7b1fa2":"#ff8c00",weight:5}).bindTooltip(v.speed==="TRAFFIC_JAM"?"渋滞":"混雑").addTo(tLayer)})}
 function draw(){
  layer.clearLayers();labels=[];
  routes.forEach((r,i)=>{if(i!==sel){L.polyline(r.pts,{color:"#fff",weight:9,opacity:.9}).addTo(layer);L.polyline(r.pts,{color:"#8a97a8",weight:5}).on("click",()=>{sel=i;render()}).addTo(layer)}});
@@ -601,6 +630,7 @@ function draw(){
   if(p)addLabel(p,`ここから細い道 ${dist(tail)}`,100,"background:#111;color:#ffc72c;border-color:#ffc72c");
   $("lastInfo").insertAdjacentHTML("afterbegin",`<div class="last">目的地の手前 <b>${dist(tail)}</b> は細い道です。黒い旗の地点で大きい道を降ります。入れない場合は下の「車を止められる場所」も見てください。</div>`)}
  $("gnote").hidden=vtype!=="truck";declutterSoon();setTimeout(declutter,700);
+ drawTraffic(r);if(gkey&&!r.tTried&&!r.pending)fetchTraffic(r);
  // 渋滞・通行止め
  {const bd=L.latLngBounds(r.pts),c=bd.getCenter(),z=Math.min(15,Math.max(8,map.getBoundsZoom(bd)-1));
   const s=r.trip.summary,tokyo=r.pts.some(p=>p[0]>35.45&&p[0]<35.85&&p[1]>139.55&&p[1]<139.95);
