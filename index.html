@@ -77,6 +77,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,.rc:focus-visible{
 .cands button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 12px;font:inherit;font-size:14px;cursor:pointer;min-height:44px}
 .cands button:last-child{border-bottom:0}
 .cands small{color:var(--mut);font-size:11px;margin-left:auto;flex:none}
+.cands button.hist small{color:#a36f00;font-weight:700}
+.cands .forget{font-style:normal;flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--mut);font-size:16px;margin-left:2px}
+.cands .forget:hover{background:var(--line)}
+.cands .chd{font-size:11px;font-weight:700;color:var(--mut);padding:8px 12px 4px;background:var(--panel)}
+.cbusy{font-size:12px;color:var(--mut);padding:8px 12px;background:var(--panel)}
+.cbusy::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border:2px solid var(--line);border-top-color:var(--mut);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cands .gmore{color:#1f63d6;font-weight:700;justify-content:center;gap:6px}
+.namebox{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel);font-size:14px}
+.namebox small{display:block;color:var(--mut);font-size:12px}
+.namebox input,.hrow input{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.hrow{display:flex;gap:6px;margin-bottom:6px}
 .sec{margin-top:22px}
 .sec h2{font-size:15px;font-weight:700;margin:0 0 10px;display:flex;align-items:center;gap:8px}
 .rc{border:2px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;cursor:pointer;background:var(--panel);transition:border-color .15s}
@@ -241,6 +253,7 @@ details.set[open] summary:after{transform:rotate(-90deg)}
       <div class="place"><div><b>職場</b><span id="workName"></span></div><button class="chip" data-save="work">出発地を職場に登録</button></div>
       <div class="place"><div><b>自宅</b><span id="homeName"></span></div><button class="chip" data-save="home">出発地を自宅に登録</button></div>
       <div class="note" style="margin-bottom:14px">職場が変わったら、新しい職場を出発地に入れて「出発地を職場に登録」を押すだけで切り替わります。</div>
+      <div class="f"><label>覚えた場所（名前を直すと、次からその名前で出ます）</label><div id="histList" style="max-height:220px;overflow:auto"></div></div>
       <div class="f"><label for="gkey">渋滞・事故を反映する（GoogleのAPIキー）</label><div style="display:flex;gap:6px"><input id="gkey" type="password" autocomplete="off" placeholder="AIza…" style="flex:1"><button class="chip" id="gkeySave" style="flex:none">保存</button></div>
        <div class="note" id="gkeyNote" style="margin-top:4px">キーを入れると、選んだルートの渋滞込みの到着時刻と、渋滞している区間を地図に出します。キーはこのスマホの中だけに保存されます。</div></div>
     </details>
@@ -265,6 +278,8 @@ let pickMode=null,routes=[],sel=0,userPick=false,toll=store.get("toll","0.5");
 // アイコン
 const I={
  work:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3h4a2 2 0 0 1 2 2v2h4a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a1 1 0 0 1 1-1h4V5a2 2 0 0 1 2-2Zm0 4h4V5h-4v2Z"/></svg>',
+ star:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="color:#e8a400;flex:none"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.5l1.3-6.6L2.5 9.3l6.6-.8z"/></svg>',
+ search:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
  home:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/></svg>',
  gps:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>',
  pin:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>'};
@@ -348,8 +363,8 @@ $("chips").onclick=e=>{const b=e.target.closest("button");if(!b)return;const {w,
  else if(k==="pick")startPick("to")};
 function startPick(w){pickMode=w;$("pickTx").textContent=`地図をタップして${w==="from"?"出発地":"目的地"}を決めてください`;$("pickbar").classList.add("on");if(isMobile())$("panel").classList.add("min")}
 $("pickCancel").onclick=()=>{pickMode=null;$("pickbar").classList.remove("on")};
-map.on("click",e=>{if(!pickMode)return;setPt(pickMode,{name:"地図で指定した地点",lat:e.latlng.lat,lon:e.latlng.lng});pickMode=null;$("pickbar").classList.remove("on");$("panel").classList.remove("min");if(pts.from&&pts.to)$("go").click()});
-map.on("contextmenu",e=>{setPt("to",{name:"地図で指定した地点",lat:e.latlng.lat,lon:e.latlng.lng});toast("目的地にしました")});
+map.on("click",e=>{if(!pickMode)return;const w=pickMode;setPt(w,{name:"地図で指定した地点",lat:e.latlng.lat,lon:e.latlng.lng});pickMode=null;$("pickbar").classList.remove("on");$("panel").classList.remove("min");askName(w);if(pts.from&&pts.to)$("go").click()});
+map.on("contextmenu",e=>{setPt("to",{name:"地図で指定した地点",lat:e.latlng.lat,lon:e.latlng.lng});toast("目的地にしました");askName("to")});
 $("swap").onclick=()=>{const a=pts.from,b=pts.to;setPt("from",b);setPt("to",a);if(routes.length)$("go").click()};
 document.querySelectorAll("[data-save]").forEach(b=>b.onclick=()=>{const k=b.dataset.save;if(!pts.from)return toast("先に出発地を入れてください");presets[k]={...pts.from};store.set("presets",presets);showPlaces();toast(`${k==="work"?"職場":"自宅"}を登録しました`)});
 $("brand").onclick=()=>{if(isMobile())$("panel").classList.toggle("min")};
@@ -358,12 +373,78 @@ $("brand").onclick=()=>{if(isMobile())$("panel").classList.toggle("min")};
 function showToll(){document.querySelectorAll("#toll button").forEach(b=>b.classList.toggle("on",b.dataset.v===toll))}
 $("toll").onclick=e=>{const b=e.target.closest("button");if(!b)return;toll=b.dataset.v;store.set("toll",toll);showToll()};showToll();
 
-// 検索（入力して少し待つと候補）
-let lastC=[],tmr;
+// 検索：覚えた場所を一番上に、そのあと施設名（Photon・Google）・OSM・住所（地理院）
+let lastC=[],lastQ="",tmr,sseq=0;
+const norm=s=>(s||"").normalize("NFKC").toLowerCase().replace(/[\s・･\-ー－‐_()（）「」『』、。,.]/g,"").replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+function dice(a,b){a=norm(a);b=norm(b);if(!a||!b)return 0;if(a===b)return 1;if(b.includes(a)||a.includes(b))return .6+.4*Math.min(a.length,b.length)/Math.max(a.length,b.length);
+ const bg=s=>{const m=new Map();for(let i=0;i<s.length-1;i++){const k=s.slice(i,i+2);m.set(k,(m.get(k)||0)+1)}return m};
+ const A=bg(a),B=bg(b);let c=0;A.forEach((v,k)=>{c+=Math.min(v,B.get(k)||0)});return 2*c/Math.max(1,a.length-1+b.length-1)}
+let hist=store.get("hist",[]);
+function saveHist(){hist.sort((a,b)=>b.t-a.t);hist=hist.slice(0,300);store.set("hist",hist);showHist()}
+function learn(c,q){if(!c||c.lat==null)return;
+ let h=hist.find(x=>Math.abs(x.lat-c.lat)<0.0006&&Math.abs(x.lon-c.lon)<0.0008);
+ if(!h){h={name:c.name,sub:c.sub||"",lat:c.lat,lon:c.lon,qs:[],n:0,t:0};hist.push(h)}
+ if(c.myName)h.name=c.myName;
+ if(q&&norm(q).length>=2&&norm(q)!==norm(h.name)&&!h.qs.some(a=>norm(a)===norm(q))){h.qs.unshift(q);h.qs=h.qs.slice(0,8)}
+ h.n++;h.t=Date.now();saveHist()}
+function histMatch(q){
+ if(!norm(q))return hist.slice().sort((a,b)=>b.t-a.t).slice(0,6).map(h=>({...h,k:"履歴",h}));
+ return hist.map(h=>{let s=dice(q,h.name);h.qs.forEach(a=>{s=Math.max(s,dice(q,a)*.98)});return{h,s}})
+  .filter(x=>x.s>=.5).sort((a,b)=>(b.s+Math.min(b.h.n,10)*.01)-(a.s+Math.min(a.h.n,10)*.01)).slice(0,5).map(x=>({...x.h,k:"履歴",h:x.h,s:2+x.s}))}
+function kindOf(k,v){v=v||"";return /beach|coastline|bay|cape/.test(v)?"海岸":/harbour|marina|slipway|pier|port|ferry/.test(v)?"港":k==="place"||k==="boundary"?"地名":k==="highway"?"道路":"施設"}
+function biasPt(){const c=map.getCenter();return pts.from?{lat:pts.from.lat,lon:pts.from.lon}:{lat:c.lat,lon:c.lng}}
+const looksAddr=q=>/[都道府県市区町村郡]|丁目|番地|\d+-\d+/.test(q);
+// Google 場所検索（キーがある時だけ・1日60回まで）
+let gpNG=store.get("gpNG",0);
+async function gPlaces(q,b){
+ const day=new Date().toDateString(),cnt=store.get("pcount",{d:"",n:0});if(cnt.d!==day){cnt.d=day;cnt.n=0}
+ if(cnt.n>=60)return [];cnt.n++;store.set("pcount",cnt);
+ const r=await fetch("https://places.googleapis.com/v1/places:searchText",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":gkey,"X-Goog-FieldMask":"places.displayName,places.formattedAddress,places.location"},
+  body:JSON.stringify({textQuery:q,languageCode:"ja",regionCode:"JP",pageSize:6,locationBias:{circle:{center:{latitude:b.lat,longitude:b.lon},radius:50000}}})});
+ if(r.status===403||r.status===400){gpNG=Date.now();store.set("gpNG",gpNG);throw new Error("places-ng")}
+ const j=await r.json();return (j.places||[]).map(p=>({name:p.displayName&&p.displayName.text||q,sub:(p.formattedAddress||"").replace(/^日本、?(〒\d{3}-\d{4} )?/,""),lat:p.location.latitude,lon:p.location.longitude,k:"施設",src:"g"}))}
+const SRC={
+ photon:(q,b)=>fetch(`https://photon.komoot.io/api/?limit=8&bbox=122,20,154,46&lat=${b.lat.toFixed(3)}&lon=${b.lon.toFixed(3)}&q=${encodeURIComponent(q)}`).then(r=>r.json()).then(j=>(j.features||[]).filter(f=>f.properties.name).map(f=>{const p=f.properties,s=[p.state,p.county,p.city,p.district,p.locality,p.street].filter(Boolean);
+  return{name:p.name,sub:s.filter((v,i)=>s.indexOf(v)===i&&v!==p.name).join(" "),lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],k:kindOf(p.osm_key,p.osm_value),src:"p"}})),
+ nomi:(q,b)=>fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=jp&accept-language=ja&limit=8&viewbox=${b.lon-1},${b.lat+1},${b.lon+1},${b.lat-1}&q=${encodeURIComponent(q)}`).then(r=>r.json()).then(a=>a.map(f=>({name:f.display_name.split(",")[0].trim(),sub:f.display_name.split(",").slice(1,4).join(" "),lat:+f.lat,lon:+f.lon,k:kindOf(f.class,f.type),src:"n"}))),
+ gsi:q=>fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(q)).then(r=>r.json()).then(a=>a.slice(0,5).map(f=>({name:f.properties.title,sub:"",lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],k:"住所",src:"a"})))};
+function kmTo(b,c){const R=6371,dLa=(c.lat-b.lat)*Math.PI/180,dLo=(c.lon-b.lon)*Math.PI/180;return R*Math.sqrt(dLa*dLa+Math.pow(dLo*Math.cos(b.lat*Math.PI/180),2))}
+function rank(q,b,c){if(c.h)return c.s;let s=dice(q,c.name);if(c.k==="住所")s=looksAddr(q)?s+.3:s*.6;if(c.src==="g")s+=.12;if(/海岸|港/.test(c.k))s+=.05;const d=kmTo(b,c);s-=d>400?.15:d>150?.07:0;return s}
+function merge(q,b,lists){const out=[];
+ for(const c of lists.flat()){const dup=out.find(o=>kmTo(o,c)<.03||(kmTo(o,c)<.3&&dice(o.name,c.name)>.5));if(dup){if(c.src==="g"&&!dup.h){Object.assign(dup,{name:c.name,sub:c.sub||dup.sub,src:"g"})}continue}out.push({...c})}
+ out.forEach(c=>c.r=rank(q,b,c));return out.sort((x,y)=>y.r-x.r).slice(0,10)}
+const tagOf=c=>c.h?"覚えた場所":c.k;
+function drawCands(w,out,busy,extra){
+ const pin=col=>I.pin.replace("<svg",`<svg width="18" height="18" style="color:${col};flex:none"`);
+ $("cands").innerHTML=(out.length||busy||extra)?`<div class="cands">${out.map((c,i)=>`<button data-c="${w}:${i}" class="${c.h?"hist":""}">${c.h?I.star:pin("var(--mut)")}<span><b>${esc(c.name)}</b>${c.h&&c.qs&&c.qs.length?`<br><span style="font-size:12px;color:var(--mut)">「${esc(c.qs[0])}」で覚えた場所</span>`:c.sub?`<br><span style="font-size:12px;color:var(--mut)">${esc(c.sub)}</span>`:""}</span><small>${tagOf(c)}</small>${c.h?`<i class="forget" data-f="${i}" title="この場所を忘れる" aria-label="忘れる">×</i>`:""}</button>`).join("")}${busy?'<div class="cbusy">さらに探しています…</div>':""}${extra||""}</div>`
+  :`<div class="note">見つかりませんでした。住所で入れるか、「地図で目的地」で指定して名前をつけると、次からすぐ出ます。</div>`}
+async function search(w,q,force){if(!q)return;const my=++sseq;lastQ=q;
+ const ll=parseLL(q);
+ if(ll){lastC=[{name:`緯度経度 ${ll.lat.toFixed(5)}, ${ll.lon.toFixed(5)}`,sub:"入力した座標",lat:ll.lat,lon:ll.lon,k:"座標",coord:1}];
+  $("cands").innerHTML=`<div class="cands"><button data-c="${w}:0">${I.pin.replace("<svg",'<svg width="18" height="18" style="color:var(--red);flex:none"')}<span><b>${esc(lastC[0].name)}</b><br><span style="font-size:12px;color:var(--mut)">この地点を${w==="from"?"出発地":w==="via"?"経由地":"目的地"}にする</span></span><small>座標</small></button></div>`;return}
+ const b=biasPt(),H=histMatch(q),got={};let pend=3;
+ const useG=()=>gkey&&(Date.now()-gpNG>864e5)&&norm(q).length>=4;
+ const paint=()=>{if(my!==sseq)return;const out=merge(q,b,[H,...Object.values(got)]);lastC=out;
+  const best=out.filter(c=>!c.h&&c.k!=="住所").reduce((m,c)=>Math.max(m,dice(q,c.name)),0);
+  const gBtn=gkey&&!got.g&&!pend&&!(Date.now()-gpNG<864e5)?`<button class="gmore" data-g="${w}">${I.search}Googleで「${esc(q)}」を探す</button>`:"";
+  drawCands(w,out,pend>0,gBtn);
+  // 名前がよく合う候補がなければ、自動でGoogleにも聞く
+  if(!pend&&!got.g&&useG()&&!H.length&&best<.7&&!paint.gAsked){paint.gAsked=1;askG()}};
+ const askG=()=>{pend++;paint();gPlaces(q,b).then(a=>{got.g=a}).catch(e=>{got.g=[];if(String(e.message)==="places-ng")toast("Googleの場所検索は、APIキーで Places API (New) を有効にすると使えます")}).finally(()=>{pend--;paint()})};
+ paint.gAsked=0;search.askG=(ww)=>{if(my===sseq)askG()};
+ paint();
+ if(force&&useG()){paint.gAsked=1;askG()}
+ for(const [k,f] of [["p",SRC.photon],["n",SRC.nomi],["a",SRC.gsi]])f(q,b).then(a=>{got[k]=a}).catch(()=>{got[k]=[]}).finally(()=>{pend--;paint()});
+}
 ["from","via","to"].forEach(w=>{const inp=$(w+"Q");
- inp.addEventListener("input",()=>{clearTimeout(tmr);const q=inp.value.trim();if(q.length<2){$("cands").innerHTML="";return}tmr=setTimeout(()=>search(w,q),450)});
- inp.addEventListener("focus",()=>inp.select());
- inp.addEventListener("keydown",e=>{if(e.key==="Enter"){clearTimeout(tmr);search(w,inp.value.trim())}})});
+ inp.addEventListener("input",()=>{clearTimeout(tmr);const q=inp.value.trim();if(!q){showRecent(w);return}
+  // 覚えた場所はすぐ出す
+  const H=histMatch(q);lastC=H;lastQ=q;sseq++;if(H.length)drawCands(w,H,true);
+  if(q.length<2)return;tmr=setTimeout(()=>search(w,q),350)});
+ inp.addEventListener("focus",()=>{inp.select();if(!inp.value.trim()||pts[w]&&inp.value===pts[w].name)showRecent(w)});
+ inp.addEventListener("keydown",e=>{if(e.key==="Enter"){clearTimeout(tmr);search(w,inp.value.trim(),true)}})});
+function showRecent(w){const H=histMatch("");sseq++;lastQ="";lastC=H;if(!H.length){$("cands").innerHTML="";return}
+ drawCands(w,H,false);$("cands").firstChild.insertAdjacentHTML("afterbegin",'<div class="chd">最近使った場所</div>')}
 function parseLL(q){const s=q.replace(/[，、　]/g," ").replace(/[°º度]/g,"°").replace(/[′'’分]/g,"'").replace(/[″"”秒]/g,'"').trim();
  const nums=s.match(/-?\d+(?:\.\d+)?/g);if(!nums)return null;
  // 小数の緯度経度
@@ -373,21 +454,25 @@ function parseLL(q){const s=q.replace(/[，、　]/g," ").replace(/[°º度]/g,"
  const conv=a=>a.length===3?a[0]+a[1]/60+a[2]/3600:a[0]+a[1]/60;
  if(t.length===4||t.length===6){const k=t.length/2,la=conv(t.slice(0,k)),lo=conv(t.slice(k));if(la>20&&la<46&&lo>122&&lo<154&&t.slice(0,k).slice(1).every(x=>x<60)&&t.slice(k).slice(1).every(x=>x<60))return{lat:la,lon:lo}}
  return null}
-async function search(w,q){if(!q)return;
- const ll=parseLL(q);
- if(ll){lastC=[{name:`緯度経度 ${ll.lat.toFixed(5)}, ${ll.lon.toFixed(5)}`,sub:"入力した座標",lat:ll.lat,lon:ll.lon,k:"座標"}];
-  $("cands").innerHTML=`<div class="cands"><button data-c="${w}:0">${I.pin.replace("<svg",'<svg width="18" height="18" style="color:var(--red);flex:none"')}<span><b>${esc(lastC[0].name)}</b><br><span style="font-size:12px;color:var(--mut)">この地点を${w==="from"?"出発地":"目的地"}にする</span></span><small>座標</small></button></div>`;return}
- const [g,n]=await Promise.allSettled([
-  fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(q)).then(r=>r.json()),
-  fetch("https://nominatim.openstreetmap.org/search?format=json&countrycodes=jp&accept-language=ja&limit=8&q="+encodeURIComponent(q)).then(r=>r.json())]);
- const out=[];
- if(n.status==="fulfilled")n.value.sort((x,y)=>(/beach|coastline|bay|cape|harbour|marina|slipway/.test(y.type)?1:0)-(/beach|coastline|bay|cape|harbour|marina|slipway/.test(x.type)?1:0)).forEach(f=>out.push({name:f.display_name.split(",")[0].trim(),sub:f.display_name.split(",").slice(1,4).join(" "),lat:+f.lat,lon:+f.lon,k:/beach|coastline/.test(f.type)?"海岸":/harbour|marina|slipway/.test(f.type)?"港":"施設"}));
- if(g.status==="fulfilled")g.value.slice(0,5).forEach(f=>out.push({name:f.properties.title,sub:"",lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],k:"住所"}));
- lastC=out;
- $("cands").innerHTML=out.length?`<div class="cands">${out.map((c,i)=>`<button data-c="${w}:${i}">${I.pin.replace("<svg",'<svg width="18" height="18" style="color:var(--mut);flex:none"')}<span><b>${esc(c.name)}</b>${c.sub?`<br><span style="font-size:12px;color:var(--mut)">${esc(c.sub)}</span>`:""}</span><small>${c.k}</small></button>`).join("")}</div>`
-  :`<div class="note">見つかりませんでした。住所で入れるか、地図で指定してください。</div>`;
-}
-$("cands").onclick=e=>{const b=e.target.closest("button[data-c]");if(!b)return;const [w,i]=b.dataset.c.split(":");const c=lastC[+i];if(w==="via"){addVia({name:c.name,lat:c.lat,lon:c.lon});$("viaQ").value="";$("cands").innerHTML="";return}setPt(w,{name:c.name,lat:c.lat,lon:c.lon});$("cands").innerHTML="";map.setView([c.lat,c.lon],15);if(pts.from&&pts.to)$("go").click()};
+// 名前のない地点（地図・座標）は、名前をつけて覚えられる
+function askName(w,p){p=p||pts[w];if(!p)return;
+ $("cands").innerHTML=`<div class="namebox"><div>この地点に名前をつけて覚えますか？<small>次から名前を打つだけで出ます</small></div><div style="display:flex;gap:6px;margin-top:6px"><input id="nmIn" placeholder="例：○○海岸の入口" autocomplete="off"><button class="chip" id="nmOk">覚える</button><button class="chip" id="nmNo">しない</button></div></div>`;
+ $("nmNo").onclick=()=>{$("cands").innerHTML=""};
+ const ok=()=>{const n=$("nmIn").value.trim();if(!n)return $("nmIn").focus();p.name=n;learn({...p,myName:n,sub:"自分で名前をつけた場所"},"");if(w==="via")showVias();else setPt(w,p);store.set("pts",pts);$("cands").innerHTML="";toast(`「${n}」を覚えました`)};
+ $("nmOk").onclick=ok;$("nmIn").onkeydown=e=>{if(e.key==="Enter")ok()}}
+$("cands").onclick=e=>{
+ const g=e.target.closest("[data-g]");if(g){g.remove();search.askG&&search.askG(g.dataset.g);return}
+ const b=e.target.closest("button[data-c]");if(!b)return;const [w,i]=b.dataset.c.split(":");const c=lastC[+i];
+ const f=e.target.closest(".forget");if(f){e.stopPropagation();hist=hist.filter(h=>h!==c.h);saveHist();b.remove();toast(`「${c.name}」を忘れました`);return}
+ if(!c.coord)learn(c,lastQ);
+ if(w==="via"){const v={name:c.name,lat:c.lat,lon:c.lon};addVia(v);$("viaQ").value="";$("cands").innerHTML="";if(c.coord)askName("via",v);return}
+ setPt(w,{name:c.name,lat:c.lat,lon:c.lon});$("cands").innerHTML="";map.setView([c.lat,c.lon],15);if(c.coord)askName(w);if(pts.from&&pts.to)$("go").click()};
+// 設定：覚えた場所の一覧（名前の変更・削除）
+function showHist(){const el=$("histList");if(!el)return;
+ el.innerHTML=hist.length?hist.map((h,i)=>`<div class="hrow"><input value="${esc(h.name)}" data-hn="${i}" aria-label="名前"><button class="chip" data-hd="${i}" aria-label="削除">削除</button></div>`).join(""):'<div class="note">まだありません。検索で選んだ場所や、名前をつけた地点がここに入ります。</div>'}
+document.addEventListener("change",e=>{const i=e.target.dataset&&e.target.dataset.hn;if(i==null)return;const v=e.target.value.trim();if(v){const h=hist[+i];if(!h.qs.includes(h.name))h.qs.unshift(h.name);h.name=v;store.set("hist",hist);toast("名前を変えました")}});
+document.addEventListener("click",e=>{const i=e.target.dataset&&e.target.dataset.hd;if(i==null)return;hist.splice(+i,1);saveHist()});
+showHist();
 
 // ルート計算
 const CLS={motorway:"高速・首都高",trunk:"国道・幹線",primary:"主要道",secondary:"県道クラス",tertiary:"2車線道路",unclassified:"細い道",residential:"住宅街の道",service_other:"構内・私道"};
@@ -579,7 +664,7 @@ const tLayer=L.layerGroup().addTo(map);
 let gkey=store.get("gkey","");
 function gNote(t,err){$("gkeyNote").textContent=t;$("gkeyNote").className="note"+(err?" err":"")}
 $("gkey").value=gkey?"●●●●●●●●":"";
-$("gkeySave").onclick=()=>{const v=$("gkey").value.trim();if(v.startsWith("●"))return;gkey=v;store.set("gkey",v);$("gkey").value=v?"●●●●●●●●":"";
+$("gkeySave").onclick=()=>{const v=$("gkey").value.trim();if(v.startsWith("●"))return;gkey=v;store.set("gkey",v);gpNG=0;store.set("gpNG",0);$("gkey").value=v?"●●●●●●●●":"";
  routes.forEach(r=>{r.traffic=null;r.tTried=false});toast(v?"APIキーを保存しました。渋滞を反映します":"APIキーを消しました");if(routes.length)render()};
 function decode5(s){let i=0,la=0,lo=0;const o=[];while(i<s.length){for(let k=0;k<2;k++){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const d=(r&1)?~(r>>1):(r>>1);if(k)lo+=d;else la+=d}o.push([la/1e5,lo/1e5])}return o}
 const ll=p=>({location:{latLng:{latitude:+p[0].toFixed(6),longitude:+p[1].toFixed(6)}}});
